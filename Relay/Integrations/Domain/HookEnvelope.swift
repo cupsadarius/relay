@@ -26,7 +26,6 @@ enum TerminalEnvironmentKey: String, CaseIterable, Sendable {
     case herdrPaneID = "HERDR_PANE_ID"
     case herdrActivePaneID = "HERDR_ACTIVE_PANE_ID"
     case rexServer = "REX_SERVER"
-    case rexSession = "REX_SESSION"
     case rexBlock = "REX_BLOCK"
 }
 

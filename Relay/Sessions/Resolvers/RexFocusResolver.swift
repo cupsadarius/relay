@@ -22,20 +22,20 @@ struct RexFocusResolver: FocusResolver {
     }
 
     func supports(_ session: AgentSession) -> Bool {
-        session.terminalContext.rexSessionID != nil && session.terminalContext.rexBlockID != nil
+        session.terminalContext.rexBlockID != nil
     }
 
     func resolve(session: AgentSession, context: FocusContext) async -> FocusDecision {
         let terminal = session.terminalContext
-        guard let sessionID = terminal.rexSessionID, let block = terminal.rexBlockID else {
-            return .unknown(resolverID: id, reason: "missing Rex identifiers")
+        guard let block = terminal.rexBlockID else {
+            return .unknown(resolverID: id, reason: "missing Rex block")
         }
         guard let app = context.frontmostApplication, app.bundleIdentifier?.hasPrefix(Self.appBundlePrefix) == true else {
             return .notFocused(resolverID: id, reason: "Rex is not the frontmost application")
         }
         let view: RexSessionView
         do {
-            view = try await rex.sessionView(server: terminal.rexServer, sessionID: sessionID)
+            view = try await rex.sessionView(server: terminal.rexServer, block: block)
         } catch {
             return .unknown(resolverID: id, reason: "Rex focus query failed")
         }
@@ -69,10 +69,12 @@ struct RexSessionView: Equatable, Sendable {
 }
 
 protocol RexQuerying: Sendable {
-    func sessionView(server: String?, sessionID: String) async throws -> RexSessionView
+    /// The view of the session that holds `block`.
+    func sessionView(server: String?, block: String) async throws -> RexSessionView
 }
 
-/// Asks the Rex server through the `rex` CLI (`session.view`).
+/// Asks the Rex server through the `rex` CLI (`session.view`). Rex does not export `REX_SESSION`,
+/// so `-s <block>` lets the CLI find the session that holds the block.
 struct RexClient: RexQuerying {
     enum QueryError: Error { case notInstalled, failed }
 
@@ -95,11 +97,10 @@ struct RexClient: RexQuerying {
         return candidates.first { FileManager.default.isExecutableFile(atPath: $0.path) }
     }
 
-    func sessionView(server: String?, sessionID: String) async throws -> RexSessionView {
+    func sessionView(server: String?, block: String) async throws -> RexSessionView {
         guard let executable else { throw QueryError.notInstalled }
-        let input = try JSONSerialization.data(withJSONObject: ["session_id": sessionID])
         var arguments = server.map { ["-S", $0] } ?? []
-        arguments += ["--autostart=false", "--timeout", "1s", "api", "call", "session.view", String(decoding: input, as: UTF8.self)]
+        arguments += ["--autostart=false", "--timeout", "1s", "api", "call", "-s", block, "session.view"]
         let result = try await runner.run(executable: executable, arguments: arguments, timeout: 2, maxOutputBytes: 1 << 20)
         guard result.terminationStatus == 0 else { throw QueryError.failed }
         return try Self.sessionView(from: result.stdout)
