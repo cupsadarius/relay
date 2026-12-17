@@ -58,6 +58,18 @@ final class RexFocusResolverTests: XCTestCase {
         XCTAssertEqual(view, RexSessionView(label: "relay", focusedBlockID: "block:2"))
     }
 
+    func testClientAsksForTheSessionThatHoldsTheBlock() async throws {
+        let runner = RecordingRunner()
+        let client = RexClient(executable: URL(fileURLWithPath: "/usr/local/bin/rex"), runner: runner)
+
+        _ = try await client.sessionView(server: "unix:///tmp/rex.sock", block: "block:a")
+
+        XCTAssertEqual(
+            runner.arguments,
+            ["-S", "unix:///tmp/rex.sock", "--autostart=false", "--timeout", "1s", "api", "call", "-s", "block:a", "session.view"]
+        )
+    }
+
     func testRexWindowShowingAnotherSessionIsNotFocused() async {
         let resolver = RexFocusResolver(
             rex: StubRexQuery(focusedBlockID: "block:a", label: "relay"),
@@ -113,9 +125,17 @@ private struct StubRexQuery: RexQuerying {
     let focusedBlockID: String?
     var label: String?
 
-    func sessionView(server: String?, sessionID: String) async throws -> RexSessionView {
+    func sessionView(server: String?, block: String) async throws -> RexSessionView {
         guard let focusedBlockID else { throw Failure() }
         return RexSessionView(label: label, focusedBlockID: focusedBlockID)
+    }
+}
+
+private final class RecordingRunner: ProcessRunning, @unchecked Sendable {
+    var arguments: [String] = []
+    func run(executable: URL, arguments: [String], timeout: TimeInterval, maxOutputBytes: Int) throws -> ProcessResult {
+        self.arguments = arguments
+        return ProcessResult(stdout: Data(#"{"label":"relay","active_window_id":"window:1","windows":[]}"#.utf8), terminationStatus: 0)
     }
 }
 
@@ -131,7 +151,7 @@ private func makeRexSession(block: String) -> AgentSession {
     let event = AgentResponseEvent(
         provider: .claudeCode, providerSessionID: "a",
         text: "done", cwd: "/tmp/repo", parentPID: 900,
-        environment: ["REX_SERVER": "unix:///tmp/rex.sock", "REX_SESSION": "session:1", "REX_BLOCK": block],
+        environment: ["REX_SERVER": "unix:///tmp/rex.sock", "REX_BLOCK": block],
         capturedAt: Date()
     )
     return AgentSession(

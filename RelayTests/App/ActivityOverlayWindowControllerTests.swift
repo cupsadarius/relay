@@ -452,8 +452,9 @@ final class ActivityOverlayPanelHostTests: XCTestCase {
     }
 
     func testOrderFrontMovesContentToNewPanelWhenPanelIsNotOnActiveSpace() throws {
-        let stranded = StrandedPanel()
-        let fresh = NSPanel()
+        // Borderless like the real panel: AppKit moves a titled window to fit the screen.
+        let stranded = StrandedPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        let fresh = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         var panels: [NSPanel] = [stranded, fresh]
         let host = ActivityOverlayPanelHost(makePanel: { panels.removeFirst() })
         let frame = CGRect(x: 40, y: 60, width: 330, height: 110)
